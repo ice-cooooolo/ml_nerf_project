@@ -1,0 +1,36 @@
+# Experiment B: Few-shot baseline (fixed 8 training images, RGB loss only)
+exp_name: "exp_b_fewshot_baseline"
+seed: 42
+
+data:
+  data_dir: "data/Truck"
+  cache_dir: "cache"
+  split: "train"
+  split_file: "splits/fewshot_8.txt"
+  img_scale: 0.25
+  near: 0.5
+  far: 4.5
+
+model:
+  pos_embed_L: 10
+  dir_embed_L: 4
+  hidden_dim: 128
+  num_layers: 4
+  n_samples: 64
+  perturb: true
+  use_viewdirs: true
+
+train:
+  num_iters: 10000
+  batch_rays: 1024
+  lr: 5.0e-4
+  lr_decay_steps: 10000
+  lr_decay_factor: 0.1
+  depth_smooth_weight: 0.0  # RGB loss only
+  log_every: 200
+  save_every: 1000
+  output_dir: "outputs/exp_b"
+
+eval:
+  chunk_size: 4096
+  save_images: true

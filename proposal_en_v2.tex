@@ -1,0 +1,90 @@
+\documentclass[a4paper,11pt]{article}
+
+% Compile with pdfLaTeX (for example, in Overleaf).
+% Shared editing: replace the author placeholder and use TODO comments
+% to assign sections or record points for discussion with teammates.
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,urlcolor=blue,linkcolor=blue,citecolor=blue]{hyperref}
+
+\setlist[itemize]{topsep=4pt,itemsep=3pt}
+\setlength{\emergencystretch}{2em}
+
+\title{2.16\quad 3D Reconstruction Using Neural Radiance Fields}
+% TODO: Replace this placeholder with all team members' names.
+\author{\textit{Team members: add names here}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Research Questions and Objectives}
+
+We plan to use a lightweight neural radiance field (NeRF) to learn the geometry and appearance of the Truck scene and render images from viewpoints not seen during training.
+
+\begin{itemize}
+    \item How does novel-view rendering quality change when the number of training images is reduced to eight?
+    \item Can depth smoothness improve rendering results when using the same sparse-view images and training budget?
+\end{itemize}
+
+\section{Dataset and Splits}
+
+We use the \textbf{Truck} scene from Tanks and Temples, in the version preprocessed for NSVF. This version provides camera intrinsics and a camera pose for each image, and uses masks to remove the background, making it easier to assess the rendering quality of the vehicle itself.
+
+\begin{itemize}
+    \item \textbf{Training set.} We use the original 218 training images. We select eight images uniformly by camera viewing direction and keep them fixed as the sparse-view subset.
+    \item \textbf{Test set.} We retain the original 32 held-out test images for a consistent evaluation of all three experimental groups.
+\end{itemize}
+
+\noindent\textbf{Dataset resources:}
+\begin{itemize}
+    \item \href{https://www.tanksandtemples.org/download/}{Tanks and Temples official download page}
+    \item \href{https://github.com/facebookresearch/NSVF\#dataset}{NSVF dataset documentation}
+    \item \href{https://dl.fbaipublicfiles.com/nsvf/dataset/TanksAndTemple.zip}{Preprocessed dataset archive (ZIP)}
+\end{itemize}
+
+\section{Baseline Model and Proposed Improvement}
+
+\begin{itemize}
+    \item \textbf{Baseline model.} We use Tiny-NeRF and train it with an RGB reconstruction loss so that the rendered colors match the training images.
+    \item \textbf{Proposed improvement.} We add a depth smoothness regularization term to the RGB reconstruction loss to reduce unnecessary depth variations between neighboring pixels.
+\end{itemize}
+
+\section{Experimental Design}
+
+\begin{table}[htbp]
+    \centering
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabularx}{\textwidth}{@{}p{0.30\textwidth}p{0.22\textwidth}X@{}}
+        \toprule
+        \textbf{Experimental group} & \textbf{Training images} & \textbf{Training loss} \\
+        \midrule
+        A (multi-view baseline) & All 218 images & RGB reconstruction loss \\
+        B (sparse-view baseline) & Eight fixed images & RGB reconstruction loss \\
+        C (sparse-view improvement) & The same eight images as B & RGB reconstruction loss and depth smoothness regularization \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\begin{itemize}
+    \item \textbf{Stage 1 (A vs.\ B).} We keep the model, loss function, and training settings fixed to examine the effect of reducing the number of training views.
+    \item \textbf{Stage 2 (B vs.\ C).} We keep the model, training images, and ray sampling strategy fixed, and use the same number of training steps and rays per step to evaluate the effect of depth smoothness.
+    \item \textbf{Stage 3 (evaluation of all three groups).} We render images from the three independently trained models using the same test viewpoints and resolution, and then compare the results.
+\end{itemize}
+
+\section{Evaluation}
+
+\begin{itemize}
+    \item \textbf{Image quality metrics.} Using the ground-truth photographs as references, we compare the mean peak signal-to-noise ratio (PSNR) and structural similarity index (SSIM) across the 32 test viewpoints for all three groups.
+    \item \textbf{Visual quality.} We display the ground-truth photographs alongside the rendered images from all three groups to examine whether the vehicle outline and wheel details are clear and whether artifacts are reduced.
+    \item \textbf{Computational cost.} We record the training and rendering times for each group.
+\end{itemize}
+
+If Group C achieves higher mean values for both metrics than Group B, and its rendered images show fewer artifacts or clearer details, we will conclude that depth smoothness is helpful in this experiment. If the effect varies across viewpoints, we will use specific images to illustrate where improvements occur and where problems remain.
+
+\end{document}
