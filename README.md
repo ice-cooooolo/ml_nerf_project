@@ -14,13 +14,25 @@ ml_nerf_project/
 ├── splits/             # 固定的少视角训练清单（fewshot_8.txt）
 ├── src/                # 核心模块（配置、数据集、模型、损失、训练、评估）
 ├── requirements.txt    # 依赖列表
-└── run_colab.ipynb     # Colab 一键启动器
+├── run_colab.ipynb     # Colab 一键启动器
+└── AGENTS.md           # 给 AI Coding Agent 阅读的项目交接与约束规范
 ```
 
-## 快速开始
+## 快速开始（队员接入 3 步）
 
-1. 将预处理好的 `Truck.zip` 上传至 Google Drive 共享目录（默认 `MyDrive/nerf_truck_shared/`）。
-2. 点击上方 **Open In Colab** 徽章直接打开 `run_colab.ipynb`，按顺序执行单元格即可自动拉取代码、解压数据并运行实验。
-3. 完整协作规范与实验设计见：
-   - [团队协作与运行 SOP](doc/COLLABORATION_SOP.md)
-   - [实验方案（中文 v2）](doc/proposal_zh_v2.md)
+1. **配置 Google Drive 共享目录（仅需一次）**
+   - 在 Google Drive 左侧点 **「与我共享」**，找到共享文件夹 `nerf_truck_shared`（内含 `Truck.zip`）。
+   - 右键该文件夹 → **「整理」→「添加快捷方式」** → 放到 **「我的云端硬盘（My Drive）」** 根目录。
+   - 完成后，Colab 挂载的路径即为 `/content/drive/MyDrive/nerf_truck_shared`，无需修改任何代码。
+2. **在 Colab 中一键运行**
+   - 点击上方 **Open In Colab** 徽章打开 `run_colab.ipynb`，按菜单栏 **「代码执行程序 → 全部运行」** 即可自动拉取最新代码、解压数据并运行实验。
+3. **让你的 AI Agent 一键接入本地开发（复制下方指令发给你的 Agent）**
+   ```text
+   请帮我执行 git clone https://github.com/ice-cooooolo/ml_nerf_project.git，然后阅读仓库里的 AGENTS.md、README.md 和 doc/COLLABORATION_SOP.md，总结当前项目进度、协作红线，并告诉我接下来我可以负责哪一部分。
+   ```
+
+## 文档索引
+
+- [团队协作与运行 SOP](doc/COLLABORATION_SOP.md)
+- [实验方案（中文 v2）](doc/proposal_zh_v2.md)
+- [AI Agent 协作指南](AGENTS.md)
