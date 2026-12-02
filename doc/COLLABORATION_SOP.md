@@ -32,9 +32,12 @@ nerf_project/
 │   ├── train.py            # 训练入口（支持 --config）
 │   └── eval.py             # 32 张测试视角渲染、PSNR/SSIM 计算、耗时与对比图生成
 ├── run_colab.ipynb         # 极简 Colab 启动器（挂载 Drive、拉代码、拷数据、跑命令）
+├── README.md               # 项目入口说明与 Colab 一键打开链接
 ├── requirements.txt
-├── proposal_zh_v2.md
-└── COLLABORATION_SOP.md
+└── doc/
+    ├── COLLABORATION_SOP.md
+    ├── proposal_zh_v2.md
+    └── proposal_en_v2.tex
 ```
 
 ---
