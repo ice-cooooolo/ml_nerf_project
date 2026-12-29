@@ -21,14 +21,14 @@ model:
   use_viewdirs: true
 
 train:
-  num_iters: 20000
+  num_iters: 10000
   batch_rays: 1024
   lr: 5.0e-4
-  lr_decay_steps: 20000
+  lr_decay_steps: 10000
   lr_decay_factor: 0.1
   depth_smooth_weight: 0.0  # RGB loss only
   log_every: 200
-  save_every: 2000          # Save checkpoint to Drive every 2000 steps
+  save_every: 1000
   output_dir: "outputs/exp_a"
 
 eval:

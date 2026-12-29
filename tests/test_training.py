@@ -126,15 +126,18 @@ class TrainingTest(unittest.TestCase):
             self.assertEqual(row["rgb_loss"], row["loss"])
             self.assertEqual(float(row["depth_smooth_loss"]), 0.0)
 
-    def test_configs_match_b_and_c_sampling_and_budget(self):
-        b, c = [load_config(ROOT / "configs" / f"exp_{g}.yaml") for g in "bc"]
+    def test_configs_match_training_budget_and_fewshot_sampling(self):
+        a, b, c = [load_config(ROOT / "configs" / f"exp_{g}.yaml") for g in "abc"]
+        for cfg in (a, b, c):
+            self.assertEqual(cfg["train"]["num_iters"], 10_000)
+            self.assertEqual(cfg["train"]["lr_decay_steps"], cfg["train"]["num_iters"])
+            for key in ("batch_rays", "lr", "lr_decay_factor", "save_every"):
+                self.assertEqual(cfg["train"][key], b["train"][key])
         for key in ("seed", "model", "data"):
             self.assertEqual(b[key], c[key])
         self.assertEqual(b["data"]["split_file"], "splits/fewshot_8.txt")
         self.assertEqual(train.sampling_config(b), (2, 0.0))
         self.assertEqual(train.sampling_config(c), (2, 0.05))
-        for key in ("num_iters", "batch_rays", "lr", "lr_decay_steps", "lr_decay_factor"):
-            self.assertEqual(b["train"][key], c["train"][key])
 
     def test_invalid_sampling(self):
         for size, weight in [(0, 0), (1, 0.05), (2, -1), (2, float("nan"))]:
