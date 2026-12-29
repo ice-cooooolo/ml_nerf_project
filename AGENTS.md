@@ -20,7 +20,7 @@ ml_nerf_project/
 ├── doc/                # proposal_zh_v2.md, proposal_en_v2.tex, COLLABORATION_SOP.md
 ├── scripts/            # 辅助脚本（select_fewshot.py）
 ├── splits/             # fewshot_8.txt（按相机方位角均匀抽取的固定 8 视角清单）
-├── src/                # 核心代码模块（config.py, dataset.py, 后续补充 model/losses/train/eval）
+├── src/                # config.py、dataset.py、model.py、losses.py、train.py，后续补充 eval.py
 ├── requirements.txt    # 依赖列表
 ├── run_colab.ipynb     # 极简 Colab 启动器（只负责挂载、拉代码、解压数据、调 CLI）
 ├── README.md           # 人类与 Agent 入口说明
@@ -41,8 +41,8 @@ ml_nerf_project/
 ## 4. 当前进度（Status）
 
 - [x] **Step 1**：仓库骨架、三组 YAML 配置、固定 8 视角划分（`splits/fewshot_8.txt`）、带缓存数据集加载器（`src/dataset.py`）与 Colab 启动器已就绪，Colab 挂载 + 拉代码 + 解压数据已测通。
-- [ ] **Step 2**：编写 `src/model.py`（位置编码 + Tiny-NeRF MLP + 体渲染输出 RGB & Depth）。
-- [ ] **Step 3**：编写 `src/losses.py`（RGB MSE + 深度平滑正则项）与 `src/train.py`（支持 `--resume`）。
+- [x] **Step 2** 已实现 `src/model.py`，包括位置编码、Tiny-NeRF MLP 和 RGB、深度体渲染。
+- [x] **Step 3** 已实现 `src/losses.py` 与 `src/train.py`。B/C 共用 2×2 块采样，C 增加深度平滑正则，支持 `--resume`。见 [C 组验证步骤](README.md#验证-c-组深度平滑)。
 - [ ] **Step 4**：编写 `src/eval.py`（32 张测试视角渲染、PSNR/SSIM、耗时与并排对比图）并跑完三组实验。
 
 ## 5. 常用验证命令
