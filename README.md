@@ -33,6 +33,7 @@ ml_nerf_project/
 
 ## 文档索引
 
+- [NeRF 全流程速查指南（流程图 + 代码映射）](doc/PIPELINE_GUIDE.md)
 - [团队协作与运行 SOP](doc/COLLABORATION_SOP.md)
 - [实验方案（中文 v2）](doc/proposal_zh_v2.md)
 - [AI Agent 协作指南](AGENTS.md)
