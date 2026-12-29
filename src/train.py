@@ -1,4 +1,4 @@
-"""Baseline Tiny-NeRF training script with Drive checkpointing and resume support."""
+"""Train Tiny-NeRF with optional depth smoothness and resumable Drive checkpoints."""
 
 import argparse
 import csv
@@ -15,7 +15,22 @@ import torch.nn.functional as F
 
 from src.config import load_config
 from src.dataset import TruckDataset
+from src.losses import nerf_loss
 from src.model import TinyNeRF, build_model, render_rays
+
+
+def sampling_config(cfg: dict[str, Any]) -> tuple[int, float]:
+    """Sampling is independent of the loss so B and C can use identical rays."""
+    train = cfg["train"]
+    patch_size = train.get("patch_size", 1)
+    weight = float(train.get("depth_smooth_weight", 0.0))
+    if type(patch_size) is not int or patch_size < 1:
+        raise ValueError("patch_size must be a positive integer")
+    if not math.isfinite(weight) or weight < 0:
+        raise ValueError("depth_smooth_weight must be finite and non-negative")
+    if weight > 0 and patch_size < 2:
+        raise ValueError("Depth smoothness requires patch_size >= 2")
+    return patch_size, weight
 
 
 def seed_everything(seed: int) -> None:
@@ -92,25 +107,56 @@ def save_checkpoint(
             "scheduler_state_dict": scheduler.state_dict(),
             "elapsed_sec": elapsed_sec,
             "config": cfg,
+            "sampling_config": sampling_config(cfg),
+            "torch_rng": torch.get_rng_state(),
+            "cuda_rng": torch.cuda.get_rng_state() if torch.cuda.is_available() else None,
         },
         tmp_path,
     )
     tmp_path.replace(path)
 
 
+LEGACY_FIELDS = ["step", "loss", "train_psnr", "val_psnr", "lr", "elapsed_sec"]
+LOG_FIELDS = LEGACY_FIELDS + ["rgb_loss", "depth_smooth_loss"]
+
+
+def align_log_to_checkpoint(log_path: Path, step: int) -> None:
+    """Keep only committed steps on resume, upgrading old RGB-only logs if needed."""
+    if not log_path.exists() or not log_path.stat().st_size:
+        return
+    with log_path.open(encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        if reader.fieldnames not in (LOG_FIELDS, LEGACY_FIELDS):
+            raise ValueError(f"Unrecognized log header in {log_path}")
+        legacy = reader.fieldnames == LEGACY_FIELDS
+        rows = list(reader)
+    if not legacy and all(int(row["step"]) <= step for row in rows):
+        return
+
+    tmp = log_path.with_suffix(".tmp")
+    with tmp.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=LOG_FIELDS)
+        writer.writeheader()
+        for row in rows:
+            if int(row["step"]) <= step:
+                if legacy:
+                    row.update(rgb_loss=row["loss"], depth_smooth_loss="0")
+                writer.writerow(row)
+    tmp.replace(log_path)
+
+
 def append_log_row(log_path: Path, row: dict[str, Any]) -> None:
     """Append one metrics row to train_log.csv (writing header if new)."""
-    fieldnames = ["step", "loss", "train_psnr", "val_psnr", "lr", "elapsed_sec"]
-    is_new = not log_path.exists()
+    is_new = not log_path.exists() or log_path.stat().st_size == 0
     with log_path.open("a", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer = csv.DictWriter(f, fieldnames=LOG_FIELDS)
         if is_new:
             writer.writeheader()
         writer.writerow(row)
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Train baseline Tiny-NeRF on Truck.")
+    parser = argparse.ArgumentParser(description="Train Tiny-NeRF on Truck.")
     parser.add_argument("--config", type=str, required=True, help="Path to YAML config.")
     parser.add_argument("--data_dir", type=str, default=None, help="Override data.data_dir.")
     parser.add_argument("--cache_dir", type=str, default=None, help="Override data.cache_dir.")
@@ -137,6 +183,7 @@ def main() -> None:
         "train.log_every": args.log_every,
     }
     cfg = load_config(args.config, overrides=overrides)
+    patch_size, smooth_weight = sampling_config(cfg)
     seed_everything(int(cfg.get("seed", 42)))
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -146,8 +193,16 @@ def main() -> None:
     latest_ckpt = output_dir / "latest.pt"
     final_ckpt = output_dir / "final.pt"
     log_path = output_dir / "train_log.csv"
+    resuming = args.resume and latest_ckpt.exists()
+    if not resuming and (latest_ckpt.exists() or (log_path.exists() and log_path.stat().st_size)):
+        raise ValueError(
+            f"Existing run in {output_dir}. Use --resume with latest.pt or a new --output_dir."
+        )
 
-    print(f"[Train] exp={cfg['exp_name']} | device={device} | output={output_dir}")
+    print(
+        f"[Train] exp={cfg['exp_name']} | device={device} | output={output_dir} | "
+        f"patch_size={patch_size} | depth_smooth_weight={smooth_weight}"
+    )
 
     t_data = time.perf_counter()
     train_ds = TruckDataset(
@@ -189,11 +244,24 @@ def main() -> None:
 
     start_step = 0
     prior_elapsed = 0.0
-    if args.resume and latest_ckpt.exists():
-        ckpt = torch.load(latest_ckpt, map_location=device, weights_only=False)
+    if resuming:
+        ckpt = torch.load(latest_ckpt, map_location="cpu", weights_only=True)
+        # Legacy checkpoints always used random RGB rays, even with exp_c.yaml.
+        if (
+            ckpt["config"]["exp_name"] != cfg["exp_name"]
+            or ckpt.get("sampling_config", (1, 0.0)) != (patch_size, smooth_weight)
+        ):
+            raise ValueError(
+                "Checkpoint experiment, patch_size or depth_smooth_weight differs. "
+                "Use a new --output_dir for this run."
+            )
         model.load_state_dict(ckpt["model_state_dict"])
         optimizer.load_state_dict(ckpt["optimizer_state_dict"])
         scheduler.load_state_dict(ckpt["scheduler_state_dict"])
+        if "torch_rng" in ckpt:
+            torch.set_rng_state(ckpt["torch_rng"])
+        if device.type == "cuda" and ckpt.get("cuda_rng") is not None:
+            torch.cuda.set_rng_state(ckpt["cuda_rng"])
         start_step = int(ckpt["step"])
         prior_elapsed = float(ckpt.get("elapsed_sec", 0.0))
         print(
@@ -207,6 +275,9 @@ def main() -> None:
         print(f"[Done] Already reached step {start_step} >= {num_iters}.")
         return
 
+    if resuming:
+        align_log_to_checkpoint(log_path, start_step)
+
     near = float(cfg["data"]["near"])
     far = float(cfg["data"]["far"])
     n_samples = int(cfg["model"]["n_samples"])
@@ -216,7 +287,10 @@ def main() -> None:
     t_start = time.perf_counter()
 
     for step in range(start_step + 1, num_iters + 1):
-        rays_o, rays_d, target_rgb = train_ds.sample_random_rays(batch_rays)
+        if patch_size > 1:
+            rays_o, rays_d, target_rgb = train_ds.sample_patch_rays(batch_rays, patch_size)
+        else:
+            rays_o, rays_d, target_rgb = train_ds.sample_random_rays(batch_rays)
         out = render_rays(
             model,
             rays_o,
@@ -227,7 +301,9 @@ def main() -> None:
             perturb=perturb,
             white_bg=True,
         )
-        loss = F.mse_loss(out["rgb"], target_rgb)
+        loss, rgb_loss, smooth_loss = nerf_loss(
+            out["rgb"], target_rgb, out["depth"], smooth_weight
+        )
 
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
@@ -240,7 +316,9 @@ def main() -> None:
         if is_log or is_save:
             elapsed = prior_elapsed + (time.perf_counter() - t_start)
             loss_val = loss.item()
-            train_psnr = mse_to_psnr(loss_val)
+            rgb_val = rgb_loss.item()
+            smooth_val = smooth_loss.item()
+            train_psnr = mse_to_psnr(rgb_val)
             cur_lr = optimizer.param_groups[0]["lr"]
             val_psnr_str = ""
             val_psnr_val: float | str = ""
@@ -254,12 +332,14 @@ def main() -> None:
                     save_path=preview_dir / f"step_{step:06d}.png",
                 )
                 val_psnr_str = f" | val_psnr={val_psnr_val:.2f} dB"
+                elapsed = prior_elapsed + (time.perf_counter() - t_start)
                 save_checkpoint(
                     latest_ckpt, step, model, optimizer, scheduler, elapsed, cfg
                 )
 
             print(
                 f"step {step:6d}/{num_iters} | loss={loss_val:.6f} | "
+                f"rgb_loss={rgb_val:.6f} | depth_smooth_loss={smooth_val:.6f} | "
                 f"train_psnr={train_psnr:.2f} dB{val_psnr_str} | "
                 f"lr={cur_lr:.2e} | elapsed={elapsed:.1f}s"
             )
@@ -267,7 +347,9 @@ def main() -> None:
                 log_path,
                 {
                     "step": step,
-                    "loss": f"{loss_val:.6f}",
+                    "loss": f"{loss_val:.9g}",
+                    "rgb_loss": f"{rgb_val:.9g}",
+                    "depth_smooth_loss": f"{smooth_val:.9g}",
                     "train_psnr": f"{train_psnr:.4f}",
                     "val_psnr": f"{val_psnr_val:.4f}" if isinstance(val_psnr_val, float) else "",
                     "lr": f"{cur_lr:.6e}",

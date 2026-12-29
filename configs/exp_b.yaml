@@ -27,6 +27,7 @@ train:
   lr_decay_steps: 10000
   lr_decay_factor: 0.1
   depth_smooth_weight: 0.0  # RGB loss only
+  patch_size: 2             # Same ray sampling as C, without depth regularization
   log_every: 200
   save_every: 1000
   output_dir: "outputs/exp_b"

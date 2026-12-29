@@ -200,7 +200,11 @@ class TruckDataset:
             rays_d: (num_patches, patch_size, patch_size, 3)
             rgb:    (num_patches, patch_size, patch_size, 3)
         """
-        num_patches = max(1, batch_size // (patch_size * patch_size))
+        if not 1 <= patch_size <= min(self.H, self.W):
+            raise ValueError(f"patch_size={patch_size} does not fit image {self.H}x{self.W}")
+        if batch_size <= 0 or batch_size % (patch_size ** 2):
+            raise ValueError("batch_rays must be a positive multiple of patch_size ** 2")
+        num_patches = batch_size // (patch_size ** 2)
         img_idx = torch.randint(0, self.num_images, (num_patches,), device=self.device)
         y0 = torch.randint(0, self.H - patch_size + 1, (num_patches,), device=self.device)
         x0 = torch.randint(0, self.W - patch_size + 1, (num_patches,), device=self.device)
